@@ -149,17 +149,19 @@ nav a.l{position:relative}nav a.l::after{content:'';position:absolute;left:0;bot
 <a class="ic" href="#cart" aria-label="Cart">🛒<span class="cnt" id="cnt"></span></a><a class="ic" href="#admin" aria-label="Admin">👤</a></div></nav>
 <main class="w" id="app"></main><footer class="ft"><div class="w ftg"><div><div class="logo">RC <b>Shopping</b> Store</div><p>Your online catalogue. Choose your products and order through WhatsApp.</p></div><div><h4>Shop</h4><a href="#home">Home</a><a href="#products">All Products</a><a href="#cart">Cart</a></div><div><h4>Contact</h4><a href="https://wa.me/94781389394" target="_blank" rel="noopener">WhatsApp: +94 78 138 9394</a></div></div><div class="fb2">© RC Shopping Store</div></footer>
 <a class="wab" href="https://wa.me/94781389394" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.300 1.700 2.100 1.100 1 2 1.300 2.300 1.400.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.900.9c.3.1.5.2.5.3.1.100.1.600-.1 1.200z"/></svg></a>
-<script type="application/json" id="seed">null</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>
 'use strict';
 const WA='94781389394',FEE=450,$=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rs=n=>'Rs. '+Number(n).toLocaleString('en-US');
 const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-let db=rd('rc_db',{products:[],admin:null,next:1}),cart=rd('rc_cart',[]),q='',cat='';
-try{const sd=JSON.parse(document.getElementById('seed').textContent);if(sd&&sd.products&&(!db.ver||sd.ver>db.ver))db={...sd}}catch{}
-if(!db.admin)db.admin={u:'RCADMIN',salt:'rc7391f8684ba8fce4',h:'b1d6868046b1c3ee94e23b8c94d035aae043f3317693af63f11d7b3fc85859a3'};
-const saveDb=()=>{db.ver=Date.now();try{localStorage.setItem('rc_db',JSON.stringify(db))}catch{if(!window.claude){toast('Storage is full. Remove some images or products.',1);return false}}clearTimeout(pt);pt=setTimeout(live,900);return true};
+const SB=supabase.createClient('https://lnofnxerjdlmlwhykylm.supabase.co','sb_publishable_GWpLDhuOMbzTH3HkjPi5NQ_VuLVWrFV');
+let db={products:[]},cart=rd('rc_cart',[]),q='',cat='',SES=null;
+const refreshSes=async()=>{try{SES=(await SB.auth.getSession()).data.session}catch{SES=null}};
+const fromRow=r=>({id:r.id,name:r.name,price:+r.price,mp:+r.mp,stock:r.stock,cat:r.cat||'',desc:r.descr||'',imgs:r.imgs||[],vars:r.vars||[]});
+async function load(){const{data,error}=await SB.from('products').select('*').order('id',{ascending:false});if(error)return toast('Could not load products: '+error.message,1);db.products=data.map(fromRow)}
+async function upImg(u){if(!/^data:/.test(u))return u;const b=await(await fetch(u)).blob(),n=Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg',{error}=await SB.storage.from('product-images').upload(n,b,{contentType:'image/jpeg',cacheControl:'31536000'});if(error)throw error;return SB.storage.from('product-images').getPublicUrl(n).data.publicUrl}
 const saveCart=()=>{localStorage.setItem('rc_cart',JSON.stringify(cart));const n=cart.reduce((a,c)=>a+c.qty,0);$('#cnt').textContent=n||''};
 const P=id=>db.products.find(p=>p.id===id),inCart=id=>cart.filter(c=>c.id===id).reduce((a,c)=>a+c.qty,0);
 const disc=p=>p.mp>p.price?Math.round((1-p.price/p.mp)*100):0,optTxt=o=>Object.entries(o||{}).map(([k,v])=>k+': '+v).join(', ');
@@ -219,51 +221,22 @@ o.innerHTML=`<div class="md"><h2 style="margin-top:0">Order Summary</h2><table><
 <div class="acts"><button class="btn a" id="cx">Back</button><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}">Send Order on WhatsApp</a></div></div>`;
 document.body.append(o);o.onclick=e=>{if(e.target===o||e.target.id==='cx')o.remove()}}
 /* ---------- ADMIN ---------- */
-const hashPw=async(pw,salt)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pw)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-const isAdmin=()=>{try{return sessionStorage.getItem('rc_admin')==='1'}catch{return !!window.__adm}};const setAdm=on=>{window.__adm=on;try{on?sessionStorage.setItem('rc_admin','1'):sessionStorage.removeItem('rc_admin')}catch{}};
+const isAdmin=()=>!!SES;
 async function adminPage(){
-if(!db.admin){app.innerHTML=`<div class="lg"><h2 style="margin-top:0">Create Admin Account</h2><p class="mp">First time setup. Choose your admin username and a strong password.</p><div class="f"><label>Username</label><input id="u"></div><div class="f"><label>Password (min 8 characters)</label><input id="p" type="password"></div><button class="btn" id="go" style="width:100%">Create Account</button></div>`;
-$('#go').onclick=async()=>{const u=$('#u').value.trim(),p=$('#p').value;if(!u||p.length<8)return toast('Enter a username and a password of 8+ characters',1);const salt=crypto.getRandomValues(new Uint32Array(4)).join('');db.admin={u,salt,h:await hashPw(p,salt)};saveDb();setAdm(1);adminPage()};return}
-if(!isAdmin()){app.innerHTML=`<div class="lg"><h2 style="margin-top:0">Admin Login</h2><div class="f"><label>Username</label><input id="u"></div><div class="f"><label>Password</label><input id="p" type="password"></div><button class="btn" id="go" style="width:100%">Log In</button></div>`;
-const go=async()=>{if($('#u').value.trim()===db.admin.u&&await hashPw($('#p').value,db.admin.salt)===db.admin.h){setAdm(1);adminPage()}else toast('Invalid username or password',1)};$('#go').onclick=go;$('#p').onkeydown=e=>{if(e.key==='Enter')go()};return}
+if(!isAdmin()){app.innerHTML=`<div class="lg"><h2 style="margin-top:0">Admin Login</h2><div class="f"><label>Email</label><input id="u" type="email" autocomplete="username"></div><div class="f"><label>Password</label><input id="p" type="password" autocomplete="current-password"></div><button class="btn" id="go" style="width:100%">Log In</button></div>`;
+const go=async()=>{const{error}=await SB.auth.signInWithPassword({email:$('#u').value.trim().toLowerCase(),password:$('#p').value});if(error)return toast('Invalid email or password',1);await refreshSes();adminPage()};$('#go').onclick=go;$('#p').onkeydown=e=>{if(e.key==='Enter')go()};return}
 const pr=db.products,av=pr.filter(p=>p.stock>0).length,cn=new Set(pr.map(p=>p.cat).filter(Boolean)).size;
 app.innerHTML=`<div class="stats"><div class="stat"><b>${pr.length}</b>Total Products</div><div class="stat"><b>${av}</b>Available Products</div><div class="stat"><b>${pr.length-av}</b>Out of Stock Products</div><div class="stat"><b>${cn}</b>Total Categories</div></div>
-<div class="hd"><h2>Products</h2><span><button class="btn s" data-a="gh">GitHub Sync</button> <button class="btn a s" data-a="pub">Download Store File</button> <button class="btn a s" data-a="bk">Download Backup</button> <button class="btn a s" data-a="lo">Log Out</button> <button class="btn" data-a="new">+ Add Product</button></span></div>
+<div class="hd"><h2>Products</h2><span>${oldP().length?'<button class="btn s" data-a="imp">Import old products</button> ':''}<button class="btn a s" data-a="bk">Download Backup</button> <button class="btn a s" data-a="lo">Log Out</button> <button class="btn" data-a="new">+ Add Product</button></span></div>
 <div class="tw"><table style="min-width:640px"><tr><th></th><th>Name</th><th>Category</th><th>Market</th><th>Our Price</th><th>Stock</th><th></th></tr>${pr.map(p=>`<tr><td><img src="${esc(p.imgs[0]||'')}" alt=""></td><td><b>${esc(p.name)}</b></td><td>${esc(p.cat)}</td><td>${rs(p.mp)}</td><td>${rs(p.price)}</td><td>${p.stock>0?`<span class="pill">${p.stock}</span>`:'<span class="pill o">OUT OF STOCK</span>'}</td><td style="white-space:nowrap"><button class="btn a s" data-e="${p.id}">Edit</button> <button class="btn x s" data-d="${p.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--m)">No products yet. Click "Add Product".</td></tr>'}</table></div>`;
 app.onclick=e=>{const t=e.target.closest('[data-a],[data-e],[data-d]');if(!t)return;
-if(t.dataset.a==='pub')pub();if(t.dataset.a==='gh')ghModal();if(t.dataset.a==='lo'){setAdm(0);adminPage()}
+if(t.dataset.a==='imp')importOld();if(t.dataset.a==='lo'){SB.auth.signOut().then(()=>{SES=null;adminPage()})}
 if(t.dataset.a==='new')form(null);if(t.dataset.e)form(P(+t.dataset.e));
 if(t.dataset.a==='bk'){dl('rc-store-backup.json',JSON.stringify(db))}
-if(t.dataset.d){const p=P(+t.dataset.d);if(!p)return;const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="md" style="max-width:420px"><h2 style="margin-top:0">Delete product?</h2><p>Permanently delete <b>'+esc(p.name)+'</b>? This cannot be undone.</p><div class="acts"><button class="btn a" id="no">Cancel</button><button class="btn x" id="yes">Delete</button></div></div>';document.body.append(o);o.onclick=e=>{if(e.target===o||e.target.id==='no')o.remove();if(e.target.id==='yes'){o.remove();db.products=db.products.filter(x=>x!==p);saveDb();toast('Product deleted');adminPage()}}}}}
-function buildHtml(){if(!db.ver)db.ver=Date.now();const c=document.documentElement.cloneNode(true),a=c.querySelector('#app');a.innerHTML='';a.className='w';c.querySelectorAll('.ann,#top,.ov,.toast').forEach(e=>e.remove());c.querySelector('nav').removeAttribute('class');c.querySelector('#cnt').textContent='';c.querySelector('#seed').textContent=JSON.stringify(db).replace(/</g,'\\u003c');return '<!doctype html>\n'+c.outerHTML}
-let pt,warned=0;
-const GH=()=>{try{return JSON.parse(localStorage.getItem('rc_gh'))}catch{return null}};
-const b64=t=>btoa(unescape(encodeURIComponent(t)));
-async function gh(c,path,method,body){const r=await fetch('https://api.github.com/repos/'+c.repo+'/contents/'+c.dir+path+(method==='GET'?'?ref='+encodeURIComponent(c.branch):''),{method,headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok&&!(method==='GET'&&r.status===404))throw new Error(r.status===401||r.status===403||r.status===404?'No permission (check the token, repository name and "Contents: Read and write")':(j.message||'GitHub error '+r.status));return{status:r.status,j}}
-async function ghPublish(c){const{admin,synced,...d}=db;for(let i=0;i<3;i++){const g=await gh(c,'products.json','GET'),b={message:'Update products',content:b64(JSON.stringify(d)),branch:c.branch};if(g.status===200)b.sha=g.j.sha;try{await gh(c,'products.json','PUT',b);return}catch(e){if(i===2||!/sha|match|conflict/i.test(e.message))throw e;await new Promise(r=>setTimeout(r,800))}}}
-async function ghImage(u,c){const m=u.match(/^data:image\/[\w+]+;base64,(.+)$/);if(!m)return u;const n='images/'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+'.jpg';await gh(c,n,'PUT',{message:'Add product image',content:m[1],branch:c.branch});return n}
-function ghGuess(){const m=location.hostname.match(/^(.+)\.github\.io$/);if(!m)return'';const sg=location.pathname.split('/')[1];return m[1]+'/'+(sg&&!sg.includes('.')?sg:location.hostname)}
-function ghModal(){const c=GH()||{repo:ghGuess(),branch:'main',dir:'',token:''};const o=document.createElement('div');o.className='ov';
-o.innerHTML=`<div class="md"><h2 style="margin-top:0">GitHub Sync</h2><p class="mp">Saves your products to your GitHub repository so every customer sees them (about 1 minute after each change).</p>
-<div class="f"><label>Repository (owner/name)</label><input id="gr" value="${esc(c.repo)}" placeholder="yourname/rc-shopping-store"></div>
-<div class="two"><div class="f"><label>Branch</label><input id="gb" value="${esc(c.branch)}"></div><div class="f"><label>Site folder (blank if root; "docs" if Pages uses /docs)</label><input id="gd" value="${esc(c.dir.replace(/\/$/,''))}"></div></div>
-<div class="f"><label>Access token</label><input id="gt" type="password" value="${esc(c.token)}" placeholder="github_pat_..." autocomplete="off"><small>Create at GitHub → Settings → Developer settings → Fine-grained tokens. Repository access: <b>only this repository</b>. Permission: <b>Contents → Read and write</b>. It is stored only in this browser, never in the site file.</small></div>
-<div class="acts"><button class="btn a" id="dc">Disconnect</button><button class="btn" id="sv2">Save &amp; Publish Now</button></div></div>`;
-document.body.append(o);o.onclick=e=>{if(e.target===o)o.remove()};const g=x=>o.querySelector(x);
-g('#dc').onclick=()=>{try{localStorage.removeItem('rc_gh')}catch{}o.remove();toast('GitHub Sync disconnected')};
-g('#sv2').onclick=async()=>{const n={repo:g('#gr').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/$/,''),branch:g('#gb').value.trim()||'main',dir:g('#gd').value.trim().replace(/^\/|\/$/g,''),token:g('#gt').value.trim()};n.dir=n.dir?n.dir+'/':'';
-if(!/^[\w.-]+\/[\w.-]+$/.test(n.repo)||!n.token)return toast('Enter the repository (owner/name) and the token',1);
-try{localStorage.setItem('rc_gh',JSON.stringify(n))}catch{return toast('Could not save settings in this browser',1)}
-o.remove();if(!db.products.length){try{const r=await fetch('products.json?v='+Date.now());if(r.ok){const sd=await r.json();if(sd&&sd.products&&sd.products.length)db={...db,products:sd.products,next:sd.next||db.next,ver:sd.ver,synced:sd.ver}}}catch{}}
-if(db.ver===db.synced&&db.products.length){toast('Connected ✓ Loaded the latest products from GitHub.');route();return}
-live()}}
-async function live(){const cf=GH();if(cf){toast('Publishing to GitHub…');try{await ghPublish(cf);db.synced=db.ver;try{localStorage.setItem('rc_db',JSON.stringify(db))}catch{}toast('Published ✓ Customers will see it in about a minute.')}catch(e){toast('GitHub sync failed: '+e.message,1)}return}
-let art=null;try{art=window.claude&&await claude.use('artifact')}catch{}
-if(!art){if(!warned++)toast('Saved on this device only. Open Admin → GitHub Sync so customers can see your changes.',1);return}
-toast('Publishing to customers…');
-try{await art.publish(buildHtml())}catch(e){if(e&&e.code==='conflict')return;toast(e&&(e.code==='not_writer'||e.code==='not_granted')?'Only the store owner (signed in to Claude) can publish changes to customers.':'Could not publish: '+((e&&e.message)||'error'),1)}}
+if(t.dataset.d){const p=P(+t.dataset.d);if(!p)return;const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="md" style="max-width:420px"><h2 style="margin-top:0">Delete product?</h2><p>Permanently delete <b>'+esc(p.name)+'</b>? This cannot be undone.</p><div class="acts"><button class="btn a" id="no">Cancel</button><button class="btn x" id="yes">Delete</button></div></div>';document.body.append(o);o.onclick=async e=>{if(e.target===o||e.target.id==='no')o.remove();if(e.target.id==='yes'){o.remove();const{error}=await SB.from('products').delete().eq('id',p.id);if(error)return toast('Delete failed: '+error.message,1);await load();toast('Product deleted');adminPage()}}}}}
+const oldP=()=>{const o=rd('rc_db',{products:[]});return Array.isArray(o.products)?o.products:[]};
+async function importOld(){const old=oldP();toast('Importing '+old.length+' products…');try{for(const p of old.slice().reverse()){const im=[];for(const u of p.imgs||[])im.push(await upImg(u));const vars=[];for(const v of p.vars||[]){const ops=[];for(const o of v.options){const x=typeof o==='string'?{l:o}:{...o};if(x.img)x.img=await upImg(x.img);ops.push(x)}vars.push({name:v.name,options:ops})}const{error}=await SB.from('products').insert({name:p.name,price:p.price,mp:p.mp,stock:p.stock,cat:p.cat||'',descr:p.desc||'',imgs:im,vars});if(error)throw error}try{localStorage.setItem('rc_db_old',localStorage.getItem('rc_db'));localStorage.removeItem('rc_db')}catch{}await load();toast('Imported ✓');adminPage()}catch(e){toast('Import failed: '+(e.message||e),1)}}
 async function dl(name,text){let d=null;try{d=window.claude&&await claude.use('downloads')}catch{}if(d){try{await d.save({filename:name,data:text})}catch{}return}const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([text]));l.download=name;l.click()}
-function pub(){dl('rc-shopping-store.html',buildHtml());toast('Store file downloaded')}
 const shrink=(f,mx=800)=>new Promise((ok,no)=>{const r=new FileReader();r.onerror=no;r.onload=()=>{const i=new Image();i.onerror=no;i.onload=()=>{const s=Math.min(1,mx/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.75))};i.src=r.result};r.readAsDataURL(f)});
 function form(p){let imgs=p?[...p.imgs]:[];const cats=[...new Set(db.products.map(x=>x.cat).filter(Boolean))];
 let vs=(p?p.vars:[]).map(v=>({name:v.name,options:v.options.map(o=>typeof o==='string'?{l:o}:{...o})}));
@@ -285,11 +258,11 @@ g('#im').onclick=e=>{const b=e.target.closest('[data-r]');if(b){imgs.splice(b.da
 g('#fi').onchange=async e=>{for(const f of e.target.files){try{imgs.push(await shrink(f));draw()}catch{toast('Could not read '+f.name,1)}}e.target.value=''};
 g('#cx').onclick=()=>o.remove();
 g('#sv').onclick=async()=>{const name=g('#nm').value.trim(),price=+g('#pr').value;if(!name)return toast('Product name is required',1);if(g('#pr').value===''||price<0)return toast('Enter a valid selling price',1);
-let im=imgs;const cfg=GH();if(cfg){try{toast('Uploading images…');im=[];for(const u of imgs)im.push(u.startsWith('data:')?await ghImage(u,cfg):u)}catch(er){return toast('Image upload failed: '+er.message,1)}}
-const vars=vs.filter(v=>v.name.trim()).map(v=>({name:v.name.trim(),options:v.options.filter(x=>x.l.trim()).map(x=>{const r={l:x.l.trim()};if(x.img)r.img=x.img;if(x.off)r.off=1;return r})})).filter(v=>v.options.length);
-const d={name,price,mp:g('#mp').value===''?price:Math.max(0,+g('#mp').value),stock:Math.max(0,Math.floor(+g('#st').value||0)),cat:g('#ct').value.trim(),desc:g('#ds').value,imgs:im,vars},bak=JSON.stringify(db);
-if(p)Object.assign(p,d);else db.products.unshift({id:db.next++,...d});
-if(!saveDb()){db=JSON.parse(bak);return}o.remove();toast(p?'Product updated':'Product added');adminPage()}}
+const btn=g('#sv');btn.disabled=true;toast('Saving…');
+try{const im=[];for(const u of imgs)im.push(await upImg(u));const vars=[];for(const v of vs){if(!v.name.trim())continue;const ops=[];for(const x of v.options){if(!x.l.trim())continue;const r={l:x.l.trim()};if(x.img)r.img=await upImg(x.img);if(x.off)r.off=1;ops.push(r)}if(ops.length)vars.push({name:v.name.trim(),options:ops})}
+const row={name,price,mp:g('#mp').value===''?price:Math.max(0,+g('#mp').value),stock:Math.max(0,Math.floor(+g('#st').value||0)),cat:g('#ct').value.trim(),descr:g('#ds').value,imgs:im,vars};
+const{error}=p?await SB.from('products').update(row).eq('id',p.id):await SB.from('products').insert(row);if(error)throw error;
+await load();o.remove();toast(p?'Product updated':'Product added');adminPage()}catch(er){btn.disabled=false;toast('Save failed: '+(er.message||er),1)}}}
 function route(){const go=()=>route0();document.startViewTransition&&!matchMedia("(prefers-reduced-motion:reduce)").matches?document.startViewTransition(go):go()}
 function route0(){window._rt=performance.now();document.querySelectorAll("nav a.l").forEach(l=>l.classList.toggle("on",l.getAttribute("href")==="#"+(location.hash.slice(1)||"home")));const[a,b]=(location.hash.slice(1)||'home').split('-');window.scrollTo(0,0);tidy();if(!document.startViewTransition){app.classList.remove("pg");void app.offsetWidth;app.classList.add("pg")}
 if(a==='product')product(+b);else if(a==='cart')cartPage();else if(a==='admin')adminPage();else home(a!=='products')}
@@ -316,5 +289,6 @@ let seen=0;try{seen=sessionStorage.getItem('rc_i')}catch{}if(!seen&&!matchMedia(
 if(matchMedia('(hover:hover)').matches){document.addEventListener('mousemove',e=>{const h=document.querySelector('.hx .hr');if(h)h.style.transform=`translate(${(e.clientX/innerWidth-.5)*-24}px,${(e.clientY/innerHeight-.5)*-16}px)`;const b=e.target.closest&&e.target.closest('.acts .btn');if(b){const r=b.getBoundingClientRect();b.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.12}px,${(e.clientY-r.top-r.height/2)*.22}px)`}});document.addEventListener('mouseout',e=>{const b=e.target.closest&&e.target.closest('.acts .btn');if(b)b.style.transform=''})}})();
 
 addEventListener('hashchange',route);
-(async()=>{app.innerHTML='<div class="em"><div class="spin"></div></div>';try{if(location.protocol==='file:')throw 0;const r=await fetch('products.json?v='+Date.now());if(r.ok){const sd=await r.json();if(sd&&Array.isArray(sd.products)&&(!db.ver||sd.ver>db.ver||db.ver===db.synced))db={...db,products:sd.products,next:sd.next||db.next,ver:sd.ver,synced:sd.ver}}}catch{}route()})();
+(async()=>{app.innerHTML='<div class="em"><div class="spin"></div></div>';await refreshSes();await load();route()})();
+SB.auth.onAuthStateChange((_e,x)=>{SES=x});
 </script></body></html>
