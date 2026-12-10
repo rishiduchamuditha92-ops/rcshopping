@@ -144,6 +144,7 @@ nav a.l{position:relative}nav a.l::after{content:'';position:absolute;left:0;bot
 .cl.rv:not(.in){transform:translateX(-40px)}
 .at tr{animation:up .4s both}.at tr:nth-child(2){animation-delay:.05s}.at tr:nth-child(3){animation-delay:.1s}.at tr:nth-child(4){animation-delay:.15s}.at tr:nth-child(5){animation-delay:.2s}.at tr:nth-child(n+6){animation-delay:.25s}.at tr:hover td{background:#f4fbf6}
 .addc{position:fixed;top:78px;right:16px;z-index:90;background:#fff;border:1px solid var(--l);border-radius:16px;box-shadow:0 14px 34px #0f1f3d2e;padding:12px;display:flex;gap:12px;align-items:center;animation:sin .5s cubic-bezier(.2,.9,.3,1.2);max-width:92vw}.addc img{width:54px;height:54px;object-fit:cover;border-radius:10px;background:var(--s)}.addc.bye{animation:sout .35s forwards}
+.xcl{float:right;position:sticky;top:0;z-index:5;width:40px;height:40px;margin:-8px -8px 4px 8px;border:0;border-radius:50%;background:var(--s);color:var(--n);font-size:26px;line-height:1;cursor:pointer;display:grid;place-items:center}.xcl:hover{background:var(--l)}
 </style></head><body>
 <nav><div class="w"><a class="logo" href="#home">RC <b>Shopping</b> Store</a><a class="l" href="#home">Home</a><a class="l" href="#products">All Products</a>
 <a class="ic" href="#cart" aria-label="Cart">🛒<span class="cnt" id="cnt"></span></a><a class="ic" href="#admin" aria-label="Admin">👤</a></div></nav>
@@ -304,6 +305,13 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==
 let seen=0;try{seen=sessionStorage.getItem('rc_i')}catch{}if(!seen&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const i=document.createElement('div');i.className='intro';i.innerHTML='<div>RC <b>Shopping</b> Store<i></i></div>';document.body.append(i);setTimeout(()=>i.remove(),1250);try{sessionStorage.setItem('rc_i','1')}catch{}}
 if(matchMedia('(hover:hover)').matches){document.addEventListener('mousemove',e=>{const h=document.querySelector('.hx .hr');if(h)h.style.transform=`translate(${(e.clientX/innerWidth-.5)*-24}px,${(e.clientY/innerHeight-.5)*-16}px)`;const b=e.target.closest&&e.target.closest('.acts .btn');if(b){const r=b.getBoundingClientRect();b.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.12}px,${(e.clientY-r.top-r.height/2)*.22}px)`}});document.addEventListener('mouseout',e=>{const b=e.target.closest&&e.target.closest('.acts .btn');if(b)b.style.transform=''})}})();
 
+/* overlays: close (x) button + phone Back button closes them */
+(()=>{let n=0,skip=0;
+new MutationObserver(ms=>ms.forEach(m=>{
+m.addedNodes.forEach(el=>{if(el.nodeType!==1||!el.classList.contains('ov'))return;const md=el.querySelector('.md');if(md){const b=document.createElement('button');b.type='button';b.className='xcl';b.textContent='×';b.setAttribute('aria-label','Close');b.onclick=()=>el.remove();md.prepend(b)}history.pushState({ov:1},'');n++});
+m.removedNodes.forEach(el=>{if(el.nodeType!==1||!el.classList||!el.classList.contains('ov')||el._back)return;if(n>0){n--;skip++;history.back()}})})).observe(document.body,{childList:true});
+addEventListener('popstate',()=>{if(skip>0){skip--;return}const l=document.querySelectorAll('.ov');if(l.length){const t=l[l.length-1];n=Math.max(0,n-1);t._back=1;t.remove()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){const l=document.querySelectorAll('.ov');if(l.length)l[l.length-1].remove()}})})();
 addEventListener('hashchange',route);
 (async()=>{app.innerHTML='<div class="em"><div class="spin"></div></div>';await refreshSes();await load();route()})();
 SB.auth.onAuthStateChange((_e,x)=>{SES=x});
