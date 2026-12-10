@@ -240,7 +240,7 @@ let pt,warned=0;
 const GH=()=>{try{return JSON.parse(localStorage.getItem('rc_gh'))}catch{return null}};
 const b64=t=>btoa(unescape(encodeURIComponent(t)));
 async function gh(c,path,method,body){const r=await fetch('https://api.github.com/repos/'+c.repo+'/contents/'+c.dir+path+(method==='GET'?'?ref='+encodeURIComponent(c.branch):''),{method,headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok&&!(method==='GET'&&r.status===404))throw new Error(r.status===401||r.status===403||r.status===404?'No permission (check the token, repository name and "Contents: Read and write")':(j.message||'GitHub error '+r.status));return{status:r.status,j}}
-async function ghPublish(c){const{admin,...d}=db;for(let i=0;i<3;i++){const g=await gh(c,'products.json','GET'),b={message:'Update products',content:b64(JSON.stringify(d)),branch:c.branch};if(g.status===200)b.sha=g.j.sha;try{await gh(c,'products.json','PUT',b);return}catch(e){if(i===2||!/sha|match|conflict/i.test(e.message))throw e;await new Promise(r=>setTimeout(r,800))}}}
+async function ghPublish(c){const{admin,synced,...d}=db;for(let i=0;i<3;i++){const g=await gh(c,'products.json','GET'),b={message:'Update products',content:b64(JSON.stringify(d)),branch:c.branch};if(g.status===200)b.sha=g.j.sha;try{await gh(c,'products.json','PUT',b);return}catch(e){if(i===2||!/sha|match|conflict/i.test(e.message))throw e;await new Promise(r=>setTimeout(r,800))}}}
 async function ghImage(u,c){const m=u.match(/^data:image\/[\w+]+;base64,(.+)$/);if(!m)return u;const n='images/'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+'.jpg';await gh(c,n,'PUT',{message:'Add product image',content:m[1],branch:c.branch});return n}
 function ghGuess(){const m=location.hostname.match(/^(.+)\.github\.io$/);if(!m)return'';const sg=location.pathname.split('/')[1];return m[1]+'/'+(sg&&!sg.includes('.')?sg:location.hostname)}
 function ghModal(){const c=GH()||{repo:ghGuess(),branch:'main',dir:'',token:''};const o=document.createElement('div');o.className='ov';
@@ -254,8 +254,10 @@ g('#dc').onclick=()=>{try{localStorage.removeItem('rc_gh')}catch{}o.remove();toa
 g('#sv2').onclick=async()=>{const n={repo:g('#gr').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/$/,''),branch:g('#gb').value.trim()||'main',dir:g('#gd').value.trim().replace(/^\/|\/$/g,''),token:g('#gt').value.trim()};n.dir=n.dir?n.dir+'/':'';
 if(!/^[\w.-]+\/[\w.-]+$/.test(n.repo)||!n.token)return toast('Enter the repository (owner/name) and the token',1);
 try{localStorage.setItem('rc_gh',JSON.stringify(n))}catch{return toast('Could not save settings in this browser',1)}
-o.remove();live()}}
-async function live(){const cf=GH();if(cf){toast('Publishing to GitHub…');try{await ghPublish(cf);toast('Published ✓ Customers will see it in about a minute.')}catch(e){toast('GitHub sync failed: '+e.message,1)}return}
+o.remove();if(!db.products.length){try{const r=await fetch('products.json?v='+Date.now());if(r.ok){const sd=await r.json();if(sd&&sd.products&&sd.products.length)db={...db,products:sd.products,next:sd.next||db.next,ver:sd.ver,synced:sd.ver}}}catch{}}
+if(db.ver===db.synced&&db.products.length){toast('Connected ✓ Loaded the latest products from GitHub.');route();return}
+live()}}
+async function live(){const cf=GH();if(cf){toast('Publishing to GitHub…');try{await ghPublish(cf);db.synced=db.ver;try{localStorage.setItem('rc_db',JSON.stringify(db))}catch{}toast('Published ✓ Customers will see it in about a minute.')}catch(e){toast('GitHub sync failed: '+e.message,1)}return}
 let art=null;try{art=window.claude&&await claude.use('artifact')}catch{}
 if(!art){if(!warned++)toast('Saved on this device only. Open Admin → GitHub Sync so customers can see your changes.',1);return}
 toast('Publishing to customers…');
@@ -314,5 +316,5 @@ let seen=0;try{seen=sessionStorage.getItem('rc_i')}catch{}if(!seen&&!matchMedia(
 if(matchMedia('(hover:hover)').matches){document.addEventListener('mousemove',e=>{const h=document.querySelector('.hx .hr');if(h)h.style.transform=`translate(${(e.clientX/innerWidth-.5)*-24}px,${(e.clientY/innerHeight-.5)*-16}px)`;const b=e.target.closest&&e.target.closest('.acts .btn');if(b){const r=b.getBoundingClientRect();b.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.12}px,${(e.clientY-r.top-r.height/2)*.22}px)`}});document.addEventListener('mouseout',e=>{const b=e.target.closest&&e.target.closest('.acts .btn');if(b)b.style.transform=''})}})();
 
 addEventListener('hashchange',route);
-(async()=>{app.innerHTML='<div class="em"><div class="spin"></div></div>';try{if(location.protocol==='file:')throw 0;const r=await fetch('products.json?v='+Date.now());if(r.ok){const sd=await r.json();if(sd&&Array.isArray(sd.products)&&(!db.ver||sd.ver>db.ver))db={...db,products:sd.products,next:sd.next||db.next,ver:sd.ver}}}catch{}route()})();
+(async()=>{app.innerHTML='<div class="em"><div class="spin"></div></div>';try{if(location.protocol==='file:')throw 0;const r=await fetch('products.json?v='+Date.now());if(r.ok){const sd=await r.json();if(sd&&Array.isArray(sd.products)&&(!db.ver||sd.ver>db.ver||db.ver===db.synced))db={...db,products:sd.products,next:sd.next||db.next,ver:sd.ver,synced:sd.ver}}}catch{}route()})();
 </script></body></html>
