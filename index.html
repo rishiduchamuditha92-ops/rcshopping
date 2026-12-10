@@ -33,7 +33,7 @@ nav{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var
 .note{font-size:13px;background:#fff8e6;border:1px solid #f3dd9b;border-radius:10px;padding:10px 12px;margin:14px 0}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid var(--l);text-align:left;vertical-align:middle}th{background:var(--s)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--n);color:#fff;padding:12px 20px;border-radius:12px;z-index:99;font-weight:600}.toast.bad{background:var(--r)}
-.f{margin-bottom:13px}.f label{display:block;font-weight:700;font-size:14px;margin-bottom:4px}.f input,.f textarea{width:100%;padding:10px 12px;border:2px solid var(--l);border-radius:10px;font:inherit}.f input:focus,.f textarea:focus{outline:0;border-color:var(--g)}
+.f{margin-bottom:13px}.f label{display:block;font-weight:700;font-size:14px;margin-bottom:4px}.f input,.f textarea,.f select{width:100%;padding:10px 12px;border:2px solid var(--l);border-radius:10px;font:inherit}.f input:focus,.f textarea:focus,.f select:focus{outline:0;border-color:var(--g)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lg{max-width:400px;margin:60px auto;padding:28px;border:1px solid var(--l);border-radius:18px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin:22px 0}.stat{padding:18px;background:var(--s);border:1px solid var(--l);border-radius:14px}.stat b{font-size:30px;display:block}
 .tw{overflow-x:auto;border:1px solid var(--l);border-radius:14px;margin:14px 0 50px}.tw img{width:46px;height:46px;object-fit:cover;border-radius:8px}
@@ -213,13 +213,29 @@ app.onclick=e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.data
 if(a==='inc'){if(inCart(c.id)>=P(c.id).stock)return toast('Only '+P(c.id).stock+' available in stock',1);c.qty++}else if(a==='dec'){if(c.qty>1)c.qty--}else if(a==='del'){const r=t.closest('.cl');r.classList.add('out');setTimeout(()=>{cart.splice(t.dataset.i,1);saveCart();cartPage()},260);return}else if(a==='out')return summary(cart.map(x=>({...x})));saveCart();cartPage()}}
 function summary(items){const u={},rows=[];for(const it of items){const p=P(it.id);u[it.id]=(u[it.id]||0)+it.qty;if(!p||p.stock<u[it.id]){toast('Sorry, not enough stock for "'+(p?p.name:'an item')+'".',1);return route()}rows.push({p,qty:it.qty,opts:it.opts})}
 const sub=rows.reduce((a,r)=>a+r.p.price*r.qty,0),total=sub+FEE;
-const msg='Hello RC Shopping Store!\n\nI would like to place an order.\n\nOrder Details:\n\n'+rows.map(r=>`Product: ${r.p.name}\n${optTxt(r.opts)?'Options: '+optTxt(r.opts)+'\n':''}Quantity: ${r.qty}\nUnit Price: ${rs(r.p.price)}\nSubtotal: ${rs(r.p.price*r.qty)}\n`).join('\n')+`\nTotal Product Amount: ${rs(sub)}\nDelivery Fee: ${rs(FEE)}\n\nGrand Total: ${rs(total)}\n\nPlease confirm my order.`;
+const DIST=['Ampara','Anuradhapura','Badulla','Batticaloa','Colombo','Galle','Gampaha','Hambantota','Jaffna','Kalutara','Kandy','Kegalle','Kilinochchi','Kurunegala','Mannar','Matale','Matara','Monaragala','Mullaitivu','Nuwara Eliya','Polonnaruwa','Puttalam','Ratnapura','Trincomalee','Vavuniya'],cu=rd('rc_cust',{});
 const o=document.createElement('div');o.className='ov';
 o.innerHTML=`<div class="md"><h2 style="margin-top:0">Order Summary</h2><table><tr><th>Item</th><th>Qty</th><th>Subtotal</th></tr>${rows.map(r=>`<tr><td><b>${esc(r.p.name)}</b>${optTxt(r.opts)?`<br><small>${esc(optTxt(r.opts))}</small>`:''}<br><small>${rs(r.p.price)} each</small></td><td>${r.qty}</td><td>${rs(r.p.price*r.qty)}</td></tr>`).join('')}</table>
 <div class="tot" style="margin:14px 0 0;max-width:none"><div><span>Total Product Amount</span><span>${rs(sub)}</span></div><div><span>Delivery Fee</span><span>${rs(FEE)}</span></div><div class="g"><span>Grand Total</span><span>${rs(total)}</span></div></div>
+<h3 style="margin:22px 0 10px">Your Delivery Details</h3>
+<div class="two"><div class="f"><label>Contact Number 1 *</label><input id="c1" type="tel" inputmode="tel" autocomplete="tel" placeholder="07X XXX XXXX"></div><div class="f"><label>Contact Number 2 (optional)</label><input id="c2" type="tel" inputmode="tel" placeholder="07X XXX XXXX"></div></div>
+<div class="f"><label>Full Name *</label><input id="fn" autocomplete="name"></div>
+<div class="f"><label>Address *</label><textarea id="ad" rows="2" autocomplete="street-address"></textarea></div>
+<div class="two"><div class="f"><label>City *</label><input id="ci" autocomplete="address-level2"></div><div class="f"><label>District *</label><select id="di"><option value="">Select district</option>${DIST.map(d=>`<option>${d}</option>`).join('')}</select></div></div>
 <div class="note">Opening WhatsApp only sends your order request. Your order is <b>not confirmed</b> until RC Shopping Store replies to confirm it.</div>
-<div class="acts"><button class="btn a" id="cx">Back</button><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}">Send Order on WhatsApp</a></div></div>`;
-document.body.append(o);o.onclick=e=>{if(e.target===o||e.target.id==='cx')o.remove()}}
+<div class="acts"><button class="btn a" id="cx">Back</button><button class="btn wa" id="wa">Send Order on WhatsApp</button></div></div>`;
+document.body.append(o);const q1=x=>o.querySelector(x);['c1','c2','fn','ad','ci','di'].forEach(k=>{if(cu[k])q1('#'+k).value=cu[k]});
+o.onclick=e=>{if(e.target===o||e.target.id==='cx')o.remove()};
+q1('#wa').onclick=()=>{const v=k=>q1('#'+k).value.trim(),c={c1:v('c1'),c2:v('c2'),fn:v('fn'),ad:v('ad'),ci:v('ci'),di:v('di')},ok=x=>/^(\+?94|0)?\d{9}$/.test(x.replace(/[\s-]/g,'')),bad=(k,m)=>{toast(m,1);q1('#'+k).focus()};
+if(!ok(c.c1))return bad('c1','Please enter a valid Contact Number 1');if(c.c2&&!ok(c.c2))return bad('c2','Contact Number 2 is not valid');if(!c.fn)return bad('fn','Please enter your full name');if(!c.ad)return bad('ad','Please enter your address');if(!c.ci)return bad('ci','Please enter your city');if(!c.di)return bad('di','Please select your district');
+try{localStorage.setItem('rc_cust',JSON.stringify(c))}catch{}
+const msg='🛍️ *NEW ORDER - RC Shopping Store*\n\n'
++'👤 *CUSTOMER DETAILS*\n'
++'Name: '+c.fn+'\nContact 1: '+c.c1+'\n'+(c.c2?'Contact 2: '+c.c2+'\n':'')+'Address: '+c.ad+'\nCity: '+c.ci+'\nDistrict: '+c.di+'\n\n'
++'📦 *ORDER ITEMS*\n'+rows.map((r,i)=>(i+1)+'. *'+r.p.name+'*\n'+(optTxt(r.opts)?'   Options: '+optTxt(r.opts)+'\n':'')+'   Qty: '+r.qty+' x '+rs(r.p.price)+' = '+rs(r.p.price*r.qty)).join('\n\n')+'\n\n'
++'💰 *PAYMENT SUMMARY*\nProducts Total: '+rs(sub)+'\nDelivery Fee: '+rs(FEE)+'\n*GRAND TOTAL: '+rs(total)+'*\n\n'
++'Please confirm my order. Thank you! 🙏';
+window.open('https://wa.me/'+WA+'?text='+encodeURIComponent(msg),'_blank','noopener')}}
 /* ---------- ADMIN ---------- */
 const isAdmin=()=>!!SES;
 async function adminPage(){
