@@ -275,6 +275,20 @@ async function upImg(u){if(!/^data:/.test(u))return u;const b=await(await fetch(
 const saveCart=()=>{localStorage.setItem('rc_cart',JSON.stringify(cart));const n=cart.reduce((a,c)=>a+c.qty,0);$('#cnt').textContent=n||''};
 const P=id=>db.products.find(p=>p.id===id),inCart=id=>cart.filter(c=>c.id===id).reduce((a,c)=>a+c.qty,0);
 const disc=p=>p.mp>p.price?Math.round((1-p.price/p.mp)*100):0,optTxt=o=>Object.entries(o||{}).map(([k,v])=>k+': '+v).join(', ');
+
+async function shareP(p){
+const txt=(p.desc||'').trim()||p.name;
+let file=null;
+if(p.imgs&&p.imgs[0]){try{toast('Preparing…');const r=await fetch(p.imgs[0]);const bl=await r.blob();const ext=((bl.type||'image/jpeg').split('/')[1]||'jpg').replace('jpeg','jpg');file=new File([bl],'product.'+ext,{type:bl.type||'image/jpeg'})}catch{}}
+const data=file&&navigator.canShare&&navigator.canShare({files:[file],text:txt})?{files:[file],text:txt}:null;
+const wa=()=>window.open('https://wa.me/?text='+encodeURIComponent(txt+(p.imgs&&p.imgs[0]?'\n\n'+p.imgs[0]:'')),'_blank','noopener');
+if(!data)return wa();
+try{await navigator.share(data)}catch(e){
+if(e&&e.name==='AbortError')return;
+const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="md" style="max-width:420px"><h2 style="margin-top:0">Share product</h2><p>Image + description ready. Tap below and choose WhatsApp.</p><div class="acts"><button class="btn a" id="no">Cancel</button><button class="btn wa" id="sh">Share</button></div></div>';
+document.body.append(o);
+o.onclick=ev=>{if(ev.target===o||ev.target.id==='no')o.remove();if(ev.target.id==='sh'){navigator.share(data).then(()=>o.remove()).catch(er=>{o.remove();if(!er||er.name!=='AbortError')wa()})}}}
+}
 function toast(m,b){document.querySelectorAll('.toast').forEach(t=>t.remove());const t=document.createElement('div');t.className='toast'+(b?' bad':'');t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2800)}
 function tidy(){const u={};cart=cart.filter(c=>{const p=P(c.id);if(!p||!p.vars.every(v=>v.options.some(o=>(typeof o==="string"?o:o.l)===(c.opts||{})[v.name]&&!(o.off))))return false;const room=p.stock-(u[c.id]||0);if(room<=0)return false;c.qty=Math.max(1,Math.min(c.qty,room));u[c.id]=(u[c.id]||0)+c.qty;return true});saveCart()}
 const stT=p=>p.stock<=0?['o','Out of stock']:['',p.stock<=5?'Only '+p.stock+' left':'In stock ('+p.stock+' available)'];
@@ -364,8 +378,8 @@ const go=async()=>{const{error}=await SB.auth.signInWithPassword({email:$('#u').
 const pr=db.products,av=pr.filter(p=>p.stock>0).length,cn=new Set(pr.map(p=>p.cat).filter(Boolean)).size;
 app.innerHTML=`<div class="stats"><div class="stat"><b>${pr.length}</b>Total Products</div><div class="stat"><b>${av}</b>Available Products</div><div class="stat"><b>${pr.length-av}</b>Out of Stock Products</div><div class="stat"><b>${cn}</b>Total Categories</div></div>
 <div class="hd"><h2>Products</h2><span>${oldP().length?'<button class="btn s" data-a="imp">Import old products</button> ':''}<button class="btn a s" data-a="bk">Download Backup</button> <button class="btn a s" data-a="lo">Log Out</button> <button class="btn" data-a="new">+ Add Product</button></span></div>
-<div class="tw"><table style="min-width:640px"><tr><th></th><th>Name</th><th>Category</th><th>Market</th><th>Our Price</th><th>Stock</th><th></th></tr>${pr.map(p=>`<tr><td><img src="${esc(p.imgs[0]||'')}" alt=""></td><td><b>${esc(p.name)}</b></td><td>${esc(p.cat)}${p.sub?' › '+esc(p.sub):''}</td><td>${rs(p.mp)}</td><td>${rs(p.price)}</td><td>${p.stock>0?`<span class="pill">${p.stock}</span>`:'<span class="pill o">OUT OF STOCK</span>'}</td><td style="white-space:nowrap"><button class="btn a s" data-e="${p.id}">Edit</button> <button class="btn x s" data-d="${p.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--m)">No products yet. Click "Add Product".</td></tr>'}</table></div>`;
-app.onclick=e=>{const t=e.target.closest('[data-a],[data-e],[data-d]');if(!t)return;
+<div class="tw"><table style="min-width:640px"><tr><th></th><th>Name</th><th>Category</th><th>Market</th><th>Our Price</th><th>Stock</th><th></th></tr>${pr.map(p=>`<tr><td><img src="${esc(p.imgs[0]||'')}" alt=""></td><td><b>${esc(p.name)}</b></td><td>${esc(p.cat)}${p.sub?' › '+esc(p.sub):''}</td><td>${rs(p.mp)}</td><td>${rs(p.price)}</td><td>${p.stock>0?`<span class="pill">${p.stock}</span>`:'<span class="pill o">OUT OF STOCK</span>'}</td><td style="white-space:nowrap"><button class="btn wa s" data-s="${p.id}">Share</button> <button class="btn a s" data-e="${p.id}">Edit</button> <button class="btn x s" data-d="${p.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--m)">No products yet. Click "Add Product".</td></tr>'}</table></div>`;
+app.onclick=e=>{const t=e.target.closest('[data-a],[data-e],[data-d],[data-s]');if(!t)return;if(t.dataset.s){const sp=P(+t.dataset.s);if(sp)shareP(sp);return}
 if(t.dataset.a==='imp')importOld();if(t.dataset.a==='lo'){SB.auth.signOut().then(()=>{SES=null;adminPage()})}
 if(t.dataset.a==='new')form(null);if(t.dataset.e)form(P(+t.dataset.e));
 if(t.dataset.a==='bk'){dl('rc-store-backup.json',JSON.stringify(db))}
